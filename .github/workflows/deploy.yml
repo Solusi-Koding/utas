@@ -1,0 +1,91 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'Solusi-Koding/utas'
+    runs-on: [self-hosted, Linux, X64, armour]
+    environment:
+      name: production
+      url: https://utas.solusikoding.com
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.24.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Frontend
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile --prefer-offline
+          pnpm run check
+          pnpm run build
+
+      - name: Test
+        working-directory: backend
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Build
+        env:
+          SSO_ROUTER_URL: ${{ secrets.SSO_ROUTER_URL }}
+        run: |
+          mkdir -p release
+          (cd backend && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../release/utas .)
+          cp backend/docker/Dockerfile.runtime release/Dockerfile
+          cp backend/docker/entrypoint.sh backend/.env.example release/
+          if [ -n "$SSO_ROUTER_URL" ]; then
+            sed -i "s|^SSO_ROUTER_URL=.*|SSO_ROUTER_URL=${SSO_ROUTER_URL}|" release/.env.example
+          fi
+          (cd release && python3 -m zipfile -c ../release.zip Dockerfile utas entrypoint.sh .env.example)
+
+      - name: Upload to Dokploy
+        env:
+          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          DOKPLOY_APPLICATION_ID: ${{ secrets.DOKPLOY_APPLICATION_ID }}
+        run: |
+          curl -fsS -X POST "$DOKPLOY_URL/api/application.dropDeployment" \
+            -H "x-api-key: $DOKPLOY_API_KEY" \
+            -F "applicationId=$DOKPLOY_APPLICATION_ID" \
+            -F "zip=@release.zip;type=application/zip"
+
+      - name: Wait for Dokploy to finish
+        env:
+          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          DOKPLOY_APPLICATION_ID: ${{ secrets.DOKPLOY_APPLICATION_ID }}
+        run: |
+          sleep 10
+          for i in $(seq 1 90); do
+            status=$(curl -fsS "$DOKPLOY_URL/api/application.one?applicationId=$DOKPLOY_APPLICATION_ID" \
+              -H "x-api-key: $DOKPLOY_API_KEY" | python3 -c 'import sys, json; print(json.load(sys.stdin)["applicationStatus"])')
+            echo "status: $status"
+            case "$status" in
+              done) curl -fsS https://utas.solusikoding.com/up >/dev/null && exit 0 ;;
+              error) echo "Dokploy deployment failed, see its log in Dokploy" >&2; exit 1 ;;
+            esac
+            sleep 5
+          done
+          echo "Deployment still running after 7.5 minutes" >&2
+          exit 1
+
+      - if: always()
+        run: rm -rf release release.zip

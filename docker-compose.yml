@@ -1,0 +1,23 @@
+services:
+  utas:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: ${APP_URL:-http://localhost:8000}
+      APP_KEY: ${APP_KEY:-}
+      # Local password login (used when SSO_ROUTER_URL and SSO_CLIENT_ID are empty)
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@utas.local}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-change-me-please}
+      # Optional Google sign-in via an OAuth/OIDC apps router
+      SSO_ROUTER_URL: ${SSO_ROUTER_URL:-}
+      SSO_CLIENT_ID: ${SSO_CLIENT_ID:-}
+      SSO_CLIENT_SECRET: ${SSO_CLIENT_SECRET:-}
+    volumes:
+      - utas_storage:/app/storage
+
+volumes:
+  utas_storage:

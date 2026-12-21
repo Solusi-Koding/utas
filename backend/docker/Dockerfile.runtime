@@ -1,0 +1,20 @@
+FROM debian:trixie-slim
+# Real-ESRGAN runs on the CPU through Mesa's software Vulkan driver (lavapipe).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates tzdata curl unzip libvulkan1 mesa-vulkan-drivers libgomp1 \
+ && curl -fsSL -o /tmp/re.zip https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip \
+ && mkdir -p /opt/realesrgan/models \
+ && unzip -j /tmp/re.zip realesrgan-ncnn-vulkan -d /opt/realesrgan \
+ && unzip -j /tmp/re.zip 'models/realesrgan-x4plus-anime.*' -d /opt/realesrgan/models \
+ && chmod +x /opt/realesrgan/realesrgan-ncnn-vulkan \
+ && rm /tmp/re.zip && apt-get purge -y curl unzip && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
+ENV TZ=Asia/Jakarta APP_ENV=production APP_DEBUG=false PORT=1047 \
+    REALESRGAN_BIN=/opt/realesrgan/realesrgan-ncnn-vulkan REALESRGAN_MODELS=/opt/realesrgan/models
+WORKDIR /app
+COPY utas ./utas
+COPY .env.example ./.env.example
+COPY entrypoint.sh /usr/local/bin/entrypoint
+RUN chmod +x ./utas /usr/local/bin/entrypoint && mkdir -p storage
+VOLUME /app/storage
+EXPOSE 1047
+ENTRYPOINT ["entrypoint"]

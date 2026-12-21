@@ -1,0 +1,45 @@
+name: Bug report
+description: Report something that does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open /posts or /composer ...
+        2. Run action ...
+        3. See error ...
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Area
+      options:
+        - AI writer & ideas
+        - Thread editor & reply chains
+        - Image composer & Real-ESRGAN
+        - Scheduler & publishing
+        - Analytics, replies inbox & campaigns
+        - PDF & share report
+        - Auth & settings
+        - Setup / build
+        - Other
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: macOS / Ubuntu 24.04, Go 1.27, Node 24
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Remove APP_KEY, passwords, OpenAI keys, and Threads tokens first.
